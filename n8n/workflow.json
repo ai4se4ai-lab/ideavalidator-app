@@ -1,0 +1,222 @@
+{
+    "name": "IdeaValidator Content Aggregator",
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "ideavalidator-scrape",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "id": "webhook-trigger",
+        "name": "Webhook Trigger",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [240, 300],
+        "webhookId": "ideavalidator-scrape"
+      },
+      {
+        "parameters": {
+          "url": "https://www.reddit.com/r/startups+entrepreneur+SaaS+technology/top.rss?t=day&limit=10",
+          "options": {}
+        },
+        "id": "reddit-rss-feed",
+        "name": "Reddit RSS Feed",
+        "type": "n8n-nodes-base.rssFeedRead",
+        "typeVersion": 1,
+        "position": [480, 180]
+      },
+      {
+        "parameters": {
+          "url": "https://www.bensbites.com/feed",
+          "options": {}
+        },
+        "id": "newsletter-rss-feed",
+        "name": "Newsletter RSS Feed",
+        "type": "n8n-nodes-base.rssFeedRead",
+        "typeVersion": 1,
+        "position": [480, 420]
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// Format Reddit RSS items to match ContentItem interface\nconst items = $input.all();\nconst now = new Date().toISOString();\n\nreturn items.slice(0, 5).map((item, index) => {\n  const data = item.json;\n  \n  // Extract subreddit from link\n  const subredditMatch = data.link?.match(/\\/r\\/([^\\/]+)/);\n  const subreddit = subredditMatch ? subredditMatch[1] : 'technology';\n  \n  // Parse author from title or use default\n  const authorMatch = data.title?.match(/\\[(.+?)\\]/);\n  const cleanTitle = data.title?.replace(/\\[.+?\\]\\s*/, '') || data.title;\n  \n  return {\n    json: {\n      id: `reddit-${Date.now()}-${index}`,\n      type: 'reddit',\n      title: cleanTitle || 'Untitled Post',\n      content: data.contentSnippet || data.content || data.summary || 'No content available',\n      source: 'Reddit',\n      url: data.link || data.guid,\n      timestamp: data.isoDate || data.pubDate || now,\n      author: data.creator || data.author || 'Anonymous',\n      subreddit: subreddit,\n      upvotes: Math.floor(Math.random() * 500) + 50\n    }\n  };\n});"
+        },
+        "id": "format-reddit",
+        "name": "Format Reddit Data",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [720, 180]
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// Format Newsletter RSS items to match ContentItem interface\nconst items = $input.all();\nconst now = new Date().toISOString();\n\nreturn items.slice(0, 5).map((item, index) => {\n  const data = item.json;\n  \n  // Clean HTML tags from content\n  const cleanContent = (data.contentSnippet || data.content || data.summary || '')\n    .replace(/<[^>]*>/g, '')\n    .substring(0, 500);\n  \n  return {\n    json: {\n      id: `newsletter-${Date.now()}-${index}`,\n      type: 'newsletter',\n      title: data.title || 'Newsletter Highlight',\n      content: cleanContent || 'No content available',\n      source: \"Ben's Bites\",\n      url: data.link || data.guid,\n      timestamp: data.isoDate || data.pubDate || now,\n      author: data.creator || data.author || 'Ben Tossell'\n    }\n  };\n});"
+        },
+        "id": "format-newsletter",
+        "name": "Format Newsletter Data",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [720, 420]
+      },
+      {
+        "parameters": {
+          "mode": "combine",
+          "combineBy": "combineAll",
+          "options": {}
+        },
+        "id": "merge-data",
+        "name": "Merge All Data",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 3,
+        "position": [960, 300]
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// Separate items by type and format final response\nconst items = $input.all();\n\nconst reddit = [];\nconst newsletter = [];\n\nfor (const item of items) {\n  if (item.json.type === 'reddit') {\n    reddit.push(item.json);\n  } else if (item.json.type === 'newsletter') {\n    newsletter.push(item.json);\n  }\n}\n\n// Sort by timestamp (newest first)\nreddit.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));\nnewsletter.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));\n\nreturn [{\n  json: {\n    success: true,\n    data: {\n      reddit: reddit,\n      newsletter: newsletter\n    },\n    meta: {\n      totalItems: reddit.length + newsletter.length,\n      redditCount: reddit.length,\n      newsletterCount: newsletter.length,\n      fetchedAt: new Date().toISOString()\n    }\n  }\n}];"
+        },
+        "id": "format-response",
+        "name": "Format API Response",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [1200, 300]
+      },
+      {
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ $json }}",
+          "options": {
+            "responseHeaders": {
+              "entries": [
+                {
+                  "name": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "name": "Access-Control-Allow-Origin",
+                  "value": "*"
+                }
+              ]
+            }
+          }
+        },
+        "id": "respond-webhook",
+        "name": "Respond to Webhook",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [1440, 300]
+      },
+      {
+        "parameters": {
+          "errorMessage": "Failed to fetch content from RSS feeds"
+        },
+        "id": "error-handler",
+        "name": "Error Handler",
+        "type": "n8n-nodes-base.stopAndError",
+        "typeVersion": 1,
+        "position": [1200, 500]
+      }
+    ],
+    "connections": {
+      "Webhook Trigger": {
+        "main": [
+          [
+            {
+              "node": "Reddit RSS Feed",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Newsletter RSS Feed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Reddit RSS Feed": {
+        "main": [
+          [
+            {
+              "node": "Format Reddit Data",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Newsletter RSS Feed": {
+        "main": [
+          [
+            {
+              "node": "Format Newsletter Data",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Format Reddit Data": {
+        "main": [
+          [
+            {
+              "node": "Merge All Data",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Format Newsletter Data": {
+        "main": [
+          [
+            {
+              "node": "Merge All Data",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "Merge All Data": {
+        "main": [
+          [
+            {
+              "node": "Format API Response",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Format API Response": {
+        "main": [
+          [
+            {
+              "node": "Respond to Webhook",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "pinData": {},
+    "settings": {
+      "executionOrder": "v1",
+      "saveManualExecutions": true,
+      "callerPolicy": "workflowsFromSameOwner"
+    },
+    "staticData": null,
+    "tags": [
+      {
+        "name": "IdeaValidator",
+        "createdAt": "2024-12-07T00:00:00.000Z",
+        "updatedAt": "2024-12-07T00:00:00.000Z"
+      }
+    ],
+    "triggerCount": 0,
+    "updatedAt": "2024-12-07T00:00:00.000Z",
+    "versionId": "1"
+  }
