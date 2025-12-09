@@ -62,9 +62,9 @@ export default function ContentGrid({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 stagger-children">
-      {filteredItems.map((item) => (
+      {filteredItems.map((item, index) => (
         <ContentCard
-          key={item.id}
+          key={`${item.id}-${index}`}
           item={item}
           onSave={onSave}
           isSaved={isItemSaved(item.id)}

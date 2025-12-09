@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -37,7 +37,13 @@ interface SidebarProps {
 
 export default function Sidebar({ savedCount = 0 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
   const pathname = usePathname();
+
+  // Ensure component is mounted before rendering dynamic content
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   return (
     <aside
@@ -92,7 +98,7 @@ export default function Sidebar({ savedCount = 0 }: SidebarProps) {
                       {!collapsed && (
                         <>
                           <span className="font-medium">{item.name}</span>
-                          {item.badge && savedCount > 0 && (
+                          {item.badge && isMounted && savedCount > 0 && (
                             <span className={`
                               ml-auto px-2 py-0.5 rounded-full text-xs font-semibold
                               ${isActive 
@@ -105,7 +111,7 @@ export default function Sidebar({ savedCount = 0 }: SidebarProps) {
                           )}
                         </>
                       )}
-                      {collapsed && item.badge && savedCount > 0 && (
+                      {collapsed && item.badge && isMounted && savedCount > 0 && (
                         <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[var(--primary-500)] text-white text-xs flex items-center justify-center">
                           {savedCount > 9 ? '9+' : savedCount}
                         </span>

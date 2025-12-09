@@ -10,10 +10,18 @@ interface AppShellProps {
 
 export default function AppShell({ children }: AppShellProps) {
   const { savedCount } = useSavedItemsContext();
-  const [sidebarWidth, setSidebarWidth] = useState(256); // 64 = w-64
+  const [sidebarWidth, setSidebarWidth] = useState(256); // Default width (w-64 = 256px)
+  const [isMounted, setIsMounted] = useState(false);
+
+  // Set mounted state to avoid hydration mismatch
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   // Listen for sidebar collapse state (simplified - just use CSS)
   useEffect(() => {
+    if (!isMounted) return;
+    
     const checkSidebar = () => {
       const sidebar = document.querySelector('aside');
       if (sidebar) {
@@ -31,7 +39,7 @@ export default function AppShell({ children }: AppShellProps) {
       window.removeEventListener('resize', checkSidebar);
       clearInterval(interval);
     };
-  }, []);
+  }, [isMounted]);
 
   return (
     <div className="min-h-screen bg-[var(--bg-cream)]">
